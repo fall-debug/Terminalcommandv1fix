@@ -1,0 +1,487 @@
+--[[
+    ================================================================
+    PANIC COMMAND v1.0 [HIGH-CONTRAST VISIBILITY FIX]
+    Ecosystem : AEROCK PROJECT // PP7 x ROCKYLAB x CORALPROTECT
+    Author    : fall-debug (Solo Dev)
+    ================================================================
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+local Prefix = ";"
+
+local State = {
+    PanicActive = false,
+    SavedCFrame = nil,
+    FallbackCFrame = nil,
+    LastAttacker = "Tidak diketahui",
+    AlertPulse = 0
+}
+
+local GuiParent = (gethui and gethui()) or CoreGui
+if GuiParent:FindFirstChild("PanicCommandUI") then
+    GuiParent:FindFirstChild("PanicCommandUI"):Destroy()
+end
+
+-- ================================================================
+-- 1. MEMBUAT UI HIGH-CONTRAST (JELAS & TEGAS DI LAYAR HP)
+-- ================================================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "PanicCommandUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = GuiParent
+
+-- Bingkai Merah Kedip saat PANIC aktif
+local AlertBorder = Instance.new("Frame")
+AlertBorder.Name = "EmergencyAlertBorder"
+AlertBorder.Size = UDim2.new(1, 0, 1, 0)
+AlertBorder.BackgroundColor3 = Color3.fromRGB(255, 0, 30)
+AlertBorder.BackgroundTransparency = 1
+AlertBorder.BorderSizePixel = 0
+AlertBorder.ZIndex = 1
+AlertBorder.Parent = ScreenGui
+
+local BorderStroke = Instance.new("UIStroke")
+BorderStroke.Color = Color3.fromRGB(255, 25, 45)
+BorderStroke.Thickness = 6
+BorderStroke.Transparency = 1
+BorderStroke.Parent = AlertBorder
+
+-- Banner Peringatan Atas
+local AlertBanner = Instance.new("TextLabel")
+AlertBanner.Name = "AlertBanner"
+AlertBanner.Size = UDim2.new(0, 320, 0, 30)
+AlertBanner.Position = UDim2.new(0.5, -160, 0, 44)
+AlertBanner.BackgroundColor3 = Color3.fromRGB(160, 10, 25)
+AlertBanner.BackgroundTransparency = 0.05
+AlertBanner.Text = "!! EMERGENCY LOCKDOWN ACTIVE !!"
+AlertBanner.Font = Enum.Font.GothamBold
+AlertBanner.TextSize = 13
+AlertBanner.TextColor3 = Color3.fromRGB(255, 255, 255)
+AlertBanner.Visible = false
+AlertBanner.ZIndex = 10
+AlertBanner.Parent = ScreenGui
+Instance.new("UICorner", AlertBanner).CornerRadius = UDim.new(1, 0)
+local BannerStroke = Instance.new("UIStroke", AlertBanner)
+BannerStroke.Color = Color3.fromRGB(255, 180, 180)
+BannerStroke.Thickness = 1.5
+
+-- Tombol Cepat SAVEPOS
+local SaveBtn = Instance.new("TextButton")
+SaveBtn.Name = "SavePosBtn"
+SaveBtn.Size = UDim2.new(0, 86, 0, 34)
+SaveBtn.Position = UDim2.new(0.04, 0, 0.34, 0)
+SaveBtn.BackgroundColor3 = Color3.fromRGB(14, 26, 22)
+SaveBtn.Text = "SAVEPOS"
+SaveBtn.Font = Enum.Font.GothamBold
+SaveBtn.TextSize = 12
+SaveBtn.TextColor3 = Color3.fromRGB(0, 255, 175)
+SaveBtn.ZIndex = 10
+SaveBtn.Parent = ScreenGui
+Instance.new("UICorner", SaveBtn).CornerRadius = UDim.new(0, 8)
+local SaveStroke = Instance.new("UIStroke", SaveBtn)
+SaveStroke.Color = Color3.fromRGB(0, 255, 175)
+SaveStroke.Thickness = 1.8
+
+-- Tombol Darurat PANIC
+local PanicBtn = Instance.new("TextButton")
+PanicBtn.Name = "PanicTriggerBtn"
+PanicBtn.Size = UDim2.new(0, 86, 0, 42)
+PanicBtn.Position = UDim2.new(0.04, 0, 0.41, 0)
+PanicBtn.BackgroundColor3 = Color3.fromRGB(55, 10, 15)
+PanicBtn.Text = "PANIC"
+PanicBtn.Font = Enum.Font.GothamBold
+PanicBtn.TextSize = 14
+PanicBtn.TextColor3 = Color3.fromRGB(255, 90, 90)
+PanicBtn.ZIndex = 10
+PanicBtn.Parent = ScreenGui
+Instance.new("UICorner", PanicBtn).CornerRadius = UDim.new(0, 8)
+local PanicStroke = Instance.new("UIStroke", PanicBtn)
+PanicStroke.Color = Color3.fromRGB(255, 65, 65)
+PanicStroke.Thickness = 2
+
+-- Tombol Toggle Console Kecil
+local LogToggleBtn = Instance.new("TextButton")
+LogToggleBtn.Size = UDim2.new(0, 86, 0, 28)
+LogToggleBtn.Position = UDim2.new(0.04, 0, 0.49, 0)
+LogToggleBtn.BackgroundColor3 = Color3.fromRGB(20, 22, 26)
+LogToggleBtn.Text = ">_ LOG"
+LogToggleBtn.Font = Enum.Font.GothamBold
+LogToggleBtn.TextSize = 11
+LogToggleBtn.TextColor3 = Color3.fromRGB(240, 240, 240)
+LogToggleBtn.ZIndex = 10
+LogToggleBtn.Parent = ScreenGui
+Instance.new("UICorner", LogToggleBtn).CornerRadius = UDim.new(0, 6)
+local LogToggleStroke = Instance.new("UIStroke", LogToggleBtn)
+LogToggleStroke.Color = Color3.fromRGB(120, 120, 130)
+LogToggleStroke.Thickness = 1.2
+
+-- Console Log & Command Bar (Solid Dark & High Contrast)
+local ConsoleFrame = Instance.new("Frame")
+ConsoleFrame.Name = "PanicConsole"
+ConsoleFrame.Size = UDim2.new(0, 420, 0, 175)
+ConsoleFrame.Position = UDim2.new(0.5, -210, 0, 78)
+ConsoleFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+ConsoleFrame.BackgroundTransparency = 0.04 -- Hampir solid agar teks terbaca 100% jelas
+ConsoleFrame.Visible = false
+ConsoleFrame.ZIndex = 10
+ConsoleFrame.Parent = ScreenGui
+Instance.new("UICorner", ConsoleFrame).CornerRadius = UDim.new(0, 8)
+local ConsoleStroke = Instance.new("UIStroke", ConsoleFrame)
+ConsoleStroke.Color = Color3.fromRGB(255, 65, 65)
+ConsoleStroke.Thickness = 2
+
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 28)
+Header.BackgroundColor3 = Color3.fromRGB(45, 12, 18)
+Header.BorderSizePixel = 0
+Header.ZIndex = 11
+Header.Parent = ConsoleFrame
+Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 8)
+
+local HeaderTitle = Instance.new("TextLabel")
+HeaderTitle.Size = UDim2.new(1, -34, 1, 0)
+HeaderTitle.Position = UDim2.new(0, 10, 0, 0)
+HeaderTitle.BackgroundTransparency = 1
+HeaderTitle.Text = ">_ PANIC COMMAND v1.0 // PP7 x CORALPROTECT"
+HeaderTitle.Font = Enum.Font.GothamBold
+HeaderTitle.TextSize = 12
+HeaderTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+HeaderTitle.TextXAlignment = Enum.TextXAlignment.Left
+HeaderTitle.ZIndex = 12
+HeaderTitle.Parent = Header
+
+local HideConsoleBtn = Instance.new("TextButton")
+HideConsoleBtn.Size = UDim2.new(0, 28, 0, 28)
+HideConsoleBtn.Position = UDim2.new(1, -28, 0, 0)
+HideConsoleBtn.BackgroundTransparency = 1
+HideConsoleBtn.Text = "X"
+HideConsoleBtn.Font = Enum.Font.GothamBold
+HideConsoleBtn.TextSize = 13
+HideConsoleBtn.TextColor3 = Color3.fromRGB(255, 120, 120)
+HideConsoleBtn.ZIndex = 12
+HideConsoleBtn.Parent = Header
+
+local LogScroll = Instance.new("ScrollingFrame")
+LogScroll.Size = UDim2.new(1, -14, 1, -68)
+LogScroll.Position = UDim2.new(0, 7, 0, 32)
+LogScroll.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+LogScroll.BackgroundTransparency = 0.2
+LogScroll.BorderSizePixel = 0
+LogScroll.ScrollBarThickness = 4
+LogScroll.ScrollBarImageColor3 = Color3.fromRGB(255, 75, 75)
+LogScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+LogScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+LogScroll.ZIndex = 11
+LogScroll.Parent = ConsoleFrame
+Instance.new("UICorner", LogScroll).CornerRadius = UDim.new(0, 6)
+
+local LogList = Instance.new("UIListLayout", LogScroll)
+LogList.SortOrder = Enum.SortOrder.LayoutOrder
+LogList.Padding = UDim.new(0, 3)
+
+local LogPadding = Instance.new("UIPadding", LogScroll)
+LogPadding.PaddingLeft = UDim.new(0, 6)
+LogPadding.PaddingTop = UDim.new(0, 4)
+
+local CmdInput = Instance.new("TextBox")
+CmdInput.Size = UDim2.new(1, -14, 0, 28)
+CmdInput.Position = UDim2.new(0, 7, 1, -33)
+CmdInput.BackgroundColor3 = Color3.fromRGB(28, 22, 26)
+CmdInput.Text = ""
+CmdInput.PlaceholderText = "Ketik: ;savepos | ;panic | ;unpanic | ;attacker | ;help"
+CmdInput.PlaceholderColor3 = Color3.fromRGB(185, 165, 170)
+CmdInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+CmdInput.Font = Enum.Font.Code
+CmdInput.TextSize = 12
+CmdInput.TextXAlignment = Enum.TextXAlignment.Left
+CmdInput.ClearTextOnFocus = false
+CmdInput.ZIndex = 12
+CmdInput.Parent = ConsoleFrame
+Instance.new("UICorner", CmdInput).CornerRadius = UDim.new(0, 6)
+Instance.new("UIPadding", CmdInput).PaddingLeft = UDim.new(0, 8)
+local InputStroke = Instance.new("UIStroke", CmdInput)
+InputStroke.Color = Color3.fromRGB(140, 60, 70)
+InputStroke.Thickness = 1
+
+-- Draggable Mobile & PC
+local function MakeDraggable(obj, handle)
+    handle = handle or obj
+    local dragging, dragInput, dragStart, startPos
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = obj.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            obj.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+
+MakeDraggable(SaveBtn)
+MakeDraggable(PanicBtn)
+MakeDraggable(LogToggleBtn)
+MakeDraggable(ConsoleFrame, Header)
+
+-- ================================================================
+-- 2. SISTEM LOGGING & DETEKSI PENYERANG
+-- ================================================================
+local function Log(msg, color)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -8, 0, 0)
+    lbl.AutomaticSize = Enum.AutomaticSize.Y
+    lbl.BackgroundTransparency = 1
+    lbl.Text = "> " .. tostring(msg)
+    lbl.Font = Enum.Font.Code
+    lbl.TextSize = 12
+    lbl.TextColor3 = color or Color3.fromRGB(240, 240, 245)
+    lbl.TextStrokeTransparency = 0.6
+    lbl.TextWrapped = true
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.ZIndex = 12
+    lbl.Parent = LogScroll
+
+    task.defer(function()
+        LogScroll.CanvasPosition = Vector2.new(0, LogScroll.AbsoluteCanvasSize.Y)
+    end)
+end
+
+local function DetectNearestThreat(hrp)
+    local closestName = nil
+    local minDist = 35
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local tHrp = plr.Character:FindFirstChild("HumanoidRootPart")
+            if tHrp then
+                local dist = (tHrp.Position - hrp.Position).Magnitude
+                local isAggressive = tHrp.AssemblyAngularVelocity.Magnitude > 20 or tHrp.AssemblyLinearVelocity.Magnitude > 65 or dist < 12
+                if dist < minDist and isAggressive then
+                    minDist = dist
+                    closestName = string.format("%s (Jarak: %d studs)", plr.Name, math.floor(dist))
+                end
+            end
+        end
+    end
+    return closestName
+end
+
+-- ================================================================
+-- 3. FUNGSI UTAMA: SAVE POS, PANIC & UNPANIC
+-- ================================================================
+local function SaveSafePosition()
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        State.SavedCFrame = hrp.CFrame
+        SaveBtn.Text = "SAVED!"
+        SaveBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        SaveBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 95)
+        Log(string.format("[SAVEPOS] Koordinat aman disimpan: (%.0f, %.0f, %.0f)", hrp.Position.X, hrp.Position.Y, hrp.Position.Z), Color3.fromRGB(80, 255, 190))
+        task.delay(1.2, function()
+            SaveBtn.Text = "SAVEPOS"
+            SaveBtn.TextColor3 = Color3.fromRGB(0, 255, 175)
+            SaveBtn.BackgroundColor3 = Color3.fromRGB(14, 26, 22)
+        end)
+    end
+end
+
+local function CleanCharacterForces(char, hrp, hum)
+    if hum then
+        hum.Sit = false
+        hum.PlatformStand = false
+        if hum.Health < hum.MaxHealth then
+            hum.Health = hum.MaxHealth
+        end
+    end
+
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then
+            part.Anchored = false
+            part.AssemblyLinearVelocity = Vector3.zero
+            part.AssemblyAngularVelocity = Vector3.zero
+        elseif part:IsA("BodyMover") or part:IsA("LinearVelocity") or part:IsA("AngularVelocity") or part:IsA("VectorForce") then
+            part:Destroy()
+        end
+    end
+end
+
+local function TriggerPanic()
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hrp or not hum then return end
+
+    State.PanicActive = true
+    PanicBtn.BackgroundColor3 = Color3.fromRGB(220, 20, 40)
+    PanicBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    PanicBtn.Text = "UNPANIC"
+    AlertBanner.Visible = true
+    ConsoleFrame.Visible = true
+
+    local attacker = DetectNearestThreat(hrp)
+    if attacker then
+        State.LastAttacker = attacker
+        Log("[ALERT PENYERANG] Ancaman terdeteksi: " .. attacker, Color3.fromRGB(255, 100, 100))
+    else
+        Log("[PANIC] Evakuasi darurat diaktifkan!", Color3.fromRGB(255, 140, 140))
+    end
+
+    CleanCharacterForces(char, hrp, hum)
+
+    if State.SavedCFrame then
+        hrp.CFrame = State.SavedCFrame + Vector3.new(0, 3, 0)
+        Log("[EVAC] Dipindahkan ke titik ;savepos!", Color3.fromRGB(80, 255, 190))
+    else
+        hrp.CFrame = hrp.CFrame + Vector3.new(0, 120, 0)
+        Log("[WARNING] Belum ada ;savepos! Dinaikkan +120 studs sementara.", Color3.fromRGB(255, 225, 90))
+    end
+end
+
+local function ReleasePanic()
+    State.PanicActive = false
+    PanicBtn.BackgroundColor3 = Color3.fromRGB(55, 10, 15)
+    PanicBtn.TextColor3 = Color3.fromRGB(255, 90, 90)
+    PanicBtn.Text = "PANIC"
+    AlertBanner.Visible = false
+    AlertBorder.BackgroundTransparency = 1
+    BorderStroke.Transparency = 1
+    Log("[SAFE] Mode PANIC dimatikan. Sistem kembali normal.", Color3.fromRGB(110, 255, 160))
+end
+
+-- ================================================================
+-- 4. LOOP REAL-TIME
+-- ================================================================
+local lastWarn = 0
+
+RunService.Heartbeat:Connect(function(dt)
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hrp or not hum then return end
+
+    if not State.SavedCFrame and hum.FloorMaterial ~= Enum.Material.Air and hrp.AssemblyLinearVelocity.Magnitude < 40 then
+        State.FallbackCFrame = hrp.CFrame
+    end
+
+    if State.PanicActive then
+        State.AlertPulse += dt * 6
+        local alpha = (math.sin(State.AlertPulse) + 1) / 2
+        AlertBorder.BackgroundTransparency = 0.86 + (alpha * 0.1)
+        BorderStroke.Transparency = 0.1 + (alpha * 0.6)
+
+        CleanCharacterForces(char, hrp, hum)
+
+        if State.SavedCFrame and (hrp.Position - State.SavedCFrame.Position).Magnitude > 25 then
+            hrp.CFrame = State.SavedCFrame + Vector3.new(0, 3, 0)
+        end
+    else
+        if hrp.AssemblyLinearVelocity.Magnitude > 115 or hrp.AssemblyAngularVelocity.Magnitude > 55 then
+            local suspect = DetectNearestThreat(hrp)
+            hrp.AssemblyLinearVelocity = Vector3.zero
+            hrp.AssemblyAngularVelocity = Vector3.zero
+            if State.SavedCFrame then
+                hrp.CFrame = State.SavedCFrame + Vector3.new(0, 3, 0)
+            elseif State.FallbackCFrame then
+                hrp.CFrame = State.FallbackCFrame + Vector3.new(0, 3, 0)
+            end
+            if tick() - lastWarn > 2.5 then
+                lastWarn = tick()
+                ConsoleFrame.Visible = true
+                if suspect then
+                    State.LastAttacker = suspect
+                    Log("[AUTO-BLOCK] Serangan fling dari " .. suspect .. " digagalkan!", Color3.fromRGB(255, 100, 100))
+                else
+                    Log("[AUTO-BLOCK] Velocity ekstrem dinetralkan!", Color3.fromRGB(255, 225, 90))
+                end
+            end
+        end
+    end
+end)
+
+-- ================================================================
+-- 5. KONEKSI TOMBOL & COMMAND CONSOLE
+-- ================================================================
+SaveBtn.MouseButton1Click:Connect(SaveSafePosition)
+
+PanicBtn.MouseButton1Click:Connect(function()
+    if State.PanicActive then
+        ReleasePanic()
+    else
+        TriggerPanic()
+    end
+end)
+
+LogToggleBtn.MouseButton1Click:Connect(function()
+    ConsoleFrame.Visible = not ConsoleFrame.Visible
+end)
+
+HideConsoleBtn.MouseButton1Click:Connect(function()
+    ConsoleFrame.Visible = false
+end)
+
+local Commands = {
+    help = function()
+        Log("=== DAFTAR COMMAND PANIC v1.0 ===", Color3.fromRGB(255, 130, 130))
+        Log(";savepos   -> Simpan koordinat aman saat ini")
+        Log(";panic     -> Aktifkan mode darurat & evakuasi")
+        Log(";unpanic   -> Matikan mode darurat")
+        Log(";attacker  -> Cek info penyerang terakhir")
+        Log(";clear     -> Bersihkan log")
+    end,
+    savepos = SaveSafePosition,
+    panic = TriggerPanic,
+    unpanic = ReleasePanic,
+    attacker = function()
+        Log("[TRACKER] Penyerang terakhir: " .. tostring(State.LastAttacker), Color3.fromRGB(255, 110, 110))
+    end,
+    clear = function()
+        for _, c in ipairs(LogScroll:GetChildren()) do
+            if c:IsA("TextLabel") then c:Destroy() end
+        end
+        Log("Log dibersihkan.")
+    end
+}
+
+CmdInput.FocusLost:Connect(function(enterPressed)
+    if not enterPressed then return end
+    local raw = CmdInput.Text
+    CmdInput.Text = ""
+    if raw == "" then return end
+
+    Log(raw, Color3.fromRGB(255, 255, 255))
+    if raw:sub(1, #Prefix) ~= Prefix then
+        Log("Gunakan prefix ';' (contoh: ;savepos atau ;panic)", Color3.fromRGB(255, 225, 90))
+        return
+    end
+
+    local cmd = raw:sub(#Prefix + 1):lower():split(" ")[1]
+    if Commands[cmd] then
+        Commands[cmd]()
+    else
+        Log("Command tidak dikenali. Ketik ;help", Color3.fromRGB(255, 100, 100))
+    end
+end)
+
+Log("PANIC COMMAND v1.0 SIAP // AEROCK PROJECT", Color3.fromRGB(255, 110, 110))
+Log("Tekan SAVEPOS di tempat aman sebelum keramaian dimulai!", Color3.fromRGB(80, 255, 190))
